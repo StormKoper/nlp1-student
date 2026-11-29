@@ -61,7 +61,7 @@ class Generation:
             {"role": "user", "content": f"Input: {question}\nAnswer:"},
         ]
         t = self.tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True
+            messages, add_generation_prompt=True, tokenize=True, return_dict=False
         )
         if isinstance(t, torch.Tensor):
             t = t.tolist()
@@ -184,7 +184,8 @@ if __name__ == "__main__":
     # Parse arguments
     args = argparse.ArgumentParser()
     args.add_argument("--fold", type=int, default=None)
-    args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "few-shot"])
+    args.add_argument("--shots", type=int, help="Total training examples per prompt.")
+    args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "1-shot", "few-shot"])
     args.add_argument("--device", type=str, default="cuda")
     args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora"])
     args.add_argument("--input_path", type=str, default=str(DATASET_PATH))
@@ -206,7 +207,13 @@ if __name__ == "__main__":
     instruction = """You are an NLI classifier. Given a premise and a hypothesis, classify their relationship.
             The options are: (A) entailment, (B) neutral, (C) contradiction.
             Respond only with the letter A, B, or C."""
-    if args.instruction_type == "few-shot":
+    shots = args.shots
+    if shots is None:
+        shots = {"0-shot": 0, "1-shot": 1, "few-shot": 3 * args.num_examples_per_class}[args.instruction_type]
+    if shots < 0:
+        raise ValueError("--shots must be nonnegative")
+    use_demonstrations = shots > 0
+    if use_demonstrations:
         examples_folds = {}
         for fold, data in sets[0].items():
             #We randomly choose examples from each class from the training set to create the few-shot examples
@@ -215,18 +222,19 @@ if __name__ == "__main__":
             
             gold_labels = [x[1] for x in examples]
             unique_labels = list(set(gold_labels))
+            per_class, remainder = divmod(shots, len(unique_labels))
+            extra_labels = random.sample(unique_labels, remainder)
             # Match instruction / user turn / fine-tuning: Answer: + letter A/B/C
             map_label_to_letter = {0: "A", 1: "B", 2: "C"}
             for l in unique_labels:
                 index_for_class = [i for i, x in enumerate(gold_labels) if x == l]   
                 letter = map_label_to_letter[l]
-                for index in random.sample(index_for_class, args.num_examples_per_class):
+                count = per_class + (l in extra_labels)
+                for index in random.sample(index_for_class, count):
                     examples_text += f"Input: {examples[index][0]}\nAnswer: {letter}\n"
             
-            examples_folds[fold] = instruction + examples_text
+            examples_folds[fold] = instruction + "\n\n" + examples_text
             print(examples_folds)
-    elif args.instruction_type != "0-shot":
-        raise ValueError(f"Instruction type {args.instruction_type} not found")
 
     os.makedirs(args.output_path, exist_ok=True)
 
@@ -284,7 +292,7 @@ if __name__ == "__main__":
                     )
         
         #Save the predictions for fold
-        with open(os.path.join(args.output_path, f"{args.model_name}_{args.instruction_type}_{fold}.json"), "w") as f:
+        with open(os.path.join(args.output_path, f"{args.model_name}_{fold}_{shots}-shot.json"), "w") as f:
             # JSON keys must be strings
             json.dump({str(k): v for k, v in save_data_dict[fold].items()}, f, indent=4)
 
@@ -316,7 +324,7 @@ if __name__ == "__main__":
             args.model_name, device=args.device, adapter_path=resolve_adapter_path(fold)
         )
 
-        if args.instruction_type == "few-shot":
+        if use_demonstrations:
             instruction = examples_folds[fold]
         else:
             instruction = instruction
@@ -335,7 +343,7 @@ if __name__ == "__main__":
                         adapter_path=resolve_adapter_path(fold),
                     )
 
-                if args.instruction_type == "few-shot":
+                if use_demonstrations:
                     fold_instruction = examples_folds[fold]
                 else:
                     fold_instruction = instruction
@@ -345,7 +353,7 @@ if __name__ == "__main__":
                 )
             free_generation(gen)
         else:
-            if args.instruction_type == "few-shot":
+            if use_demonstrations:
                 instruction = examples_folds[args.fold]
             else:
                 instruction = instruction
