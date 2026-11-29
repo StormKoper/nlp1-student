@@ -194,6 +194,7 @@ if __name__ == "__main__":
     args.add_argument("--adapter_path", type=str, default=None)
     args.add_argument("--num_examples_per_class", type=int, default=1)
     args.add_argument("--batch_size", type=int, default=16)
+    args.add_argument("--fold-size", type=int, help="Use the first N validation examples from each fold.")
     args = args.parse_args()
 
     random.seed(args.seed)
@@ -240,7 +241,7 @@ if __name__ == "__main__":
 
     def generate_predictions(gen, data, save_data_dict, fold: int, instruction: str, seed: int, batch_size: int):
         save_data_dict[fold] = {}
-        data = list(data)
+        data = data[:args.fold_size]
         n = len(data)
 
         # Pass 1: batched greedy decoding
