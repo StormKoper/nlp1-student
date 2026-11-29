@@ -207,23 +207,21 @@ if __name__ == "__main__":
             The options are: (A) entailment, (B) neutral, (C) contradiction.
             Respond only with the letter A, B, or C."""
     if args.instruction_type == "few-shot":
-        # We use 1 sampled instance from each class from the training set to create the few-shot examples
         examples_folds = {}
         for fold, data in sets[0].items():
             #We randomly choose examples from each class from the training set to create the few-shot examples
             examples_text = "Here are some examples of inputs and outputs:\n"
             examples = data["training"]
             
-            #Sample 1 example from each class
             gold_labels = [x[1] for x in examples]
             unique_labels = list(set(gold_labels))
             # Match instruction / user turn / fine-tuning: Answer: + letter A/B/C
             map_label_to_letter = {0: "A", 1: "B", 2: "C"}
             for l in unique_labels:
                 index_for_class = [i for i, x in enumerate(gold_labels) if x == l]   
-                chosen_index = random.sample(index_for_class, args.num_examples_per_class)
                 letter = map_label_to_letter[l]
-                examples_text += f"Input: {examples[chosen_index[0]][0]}\nAnswer: {letter}\n"
+                for index in random.sample(index_for_class, args.num_examples_per_class):
+                    examples_text += f"Input: {examples[index][0]}\nAnswer: {letter}\n"
             
             examples_folds[fold] = instruction + examples_text
             print(examples_folds)
