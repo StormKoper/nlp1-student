@@ -1,13 +1,18 @@
 # Import relevant packages
-import torch
-import pickle
 import argparse
-import os
 import json
+import os
+import pickle
 import random
-from transformers import AutoTokenizer, AutoModelForCausalLM, set_seed
+import re
+
+import torch
 from peft import PeftModel
 from tqdm import tqdm
+from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
+
+from ..snli_config import DATASET_PATH, ROOT, SEED
+
 
 class Generation:
     def __init__(self, model_name: str, device: str, 
@@ -28,9 +33,7 @@ class Generation:
         
         if model_name == "llama-3b-instruct":
             mid = "meta-llama/Llama-3.2-3B-Instruct"
-        elif model_name == "qwen-0.5b-instruct":
-            mid = "Qwen/Qwen2.5-0.5B-Instruct"
-        elif model_name == "qwen-0.5b-instruct-ft-lora":
+        elif model_name == "qwen-0.5b-instruct" or model_name == "qwen-0.5b-instruct-ft-lora":
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
         else:
             raise ValueError(f"Model {model_name} not found")
@@ -169,16 +172,12 @@ class Generation:
         return generated_tokens, grouped
 
 def parse_generated_string(generated_string: str) -> int:
-    if "A" in generated_string:
-        return 0
-    elif "B" in generated_string:
-        return 1
-    elif "C" in generated_string:
-        return 2
-    elif "D" in generated_string:
-        return 3
-    else:
-        return -1
+    match = re.match(
+        r"^\s*(?:answer\s*:\s*)?[\(\[]?([ABC])(?:[\)\].,:]|\s|$)",
+        generated_string,
+        re.IGNORECASE,
+    )
+    return {"A": 0, "B": 1, "C": 2}.get(match.group(1).upper(), -1) if match else -1
 
 
 if __name__ == "__main__":
@@ -188,9 +187,9 @@ if __name__ == "__main__":
     args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "few-shot"])
     args.add_argument("--device", type=str, default="cuda")
     args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora"])
-    args.add_argument("--input_path", type=str, default="/home/eilia/nlp1/part3/data/cross_validation_sets.pkl")
-    args.add_argument("--output_path", type=str, default="/home/eilia/nlp1/part3/predictions")
-    args.add_argument("--seed", type=int, default=0)
+    args.add_argument("--input_path", type=str, default=str(DATASET_PATH))
+    args.add_argument("--output_path", type=str, default= str(ROOT / "predictions"))
+    args.add_argument("--seed", type=int, default=SEED)
     args.add_argument("--adapter_path", type=str, default=None)
     args.add_argument("--num_examples_per_class", type=int, default=1)
     args.add_argument("--batch_size", type=int, default=16)
@@ -204,9 +203,9 @@ if __name__ == "__main__":
     
     original_model_name = args.model_name.split("-ft")[0]
 
-    instruction = """You are a bot that predicts the category of a news article. 
-            The options are: (A) World, (B) Sports, (C) Business, (D) Science/Technology. 
-            Just respond with the letter of the category (A/B/C/D)."""
+    instruction = """You are an NLI classifier. Given a premise and a hypothesis, classify their relationship.
+            The options are: (A) entailment, (B) neutral, (C) contradiction.
+            Respond only with the letter A, B, or C."""
     if args.instruction_type == "few-shot":
         # We use 1 sampled instance from each class from the training set to create the few-shot examples
         examples_folds = {}
@@ -218,8 +217,8 @@ if __name__ == "__main__":
             #Sample 1 example from each class
             gold_labels = [x[1] for x in examples]
             unique_labels = list(set(gold_labels))
-            # Match instruction / user turn / fine-tuning: Answer: + letter A/B/C/D
-            map_label_to_letter = {0: "A", 1: "B", 2: "C", 3: "D"}
+            # Match instruction / user turn / fine-tuning: Answer: + letter A/B/C
+            map_label_to_letter = {0: "A", 1: "B", 2: "C"}
             for l in unique_labels:
                 index_for_class = [i for i, x in enumerate(gold_labels) if x == l]   
                 chosen_index = random.sample(index_for_class, args.num_examples_per_class)

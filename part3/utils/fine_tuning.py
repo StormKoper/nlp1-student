@@ -1,14 +1,21 @@
 import argparse
-import random
-import pickle
-import os
 import json
+import os
+import pickle
+import random
 
-from datasets import Dataset
 import torch
-from transformers import AutoTokenizer,AutoModelForCausalLM, DataCollatorForLanguageModeling
+from datasets import Dataset
 from peft import LoraConfig, get_peft_model
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    DataCollatorForLanguageModeling,
+)
 from trl import SFTConfig, SFTTrainer
+
+from ..snli_config import DATASET_PATH, ROOT, SEED
+
 
 class FineTuning:
     def __init__(self, device: str, model_name: str, use_bf16: bool):
@@ -78,18 +85,17 @@ class FineTuning:
         self.model.print_trainable_parameters()
 
     def _create_text_from_example(self, example):
-        instruction = """You are a bot that predicts the category of a news article. 
-        The options are: (A) World, (B) Sports, (C) Business, (D) Science/Technology. 
-        Just respond with the letter of the category (A/B/C/D).\n\n"""
+        instruction = """You are an NLI classifier. Given a premise and a hypothesis, classify their relationship.
+        The options are: (A) entailment, (B) neutral, (C) contradiction.
+        Respond only with the letter A, B, or C.\n\n"""
 
-        #{0: "World", 1: "Sports", 2: "Business", 3: "Science/Technology"}
-        map_label_to_topic = {0: "A", 1: "B", 2: "C", 3: "D"}
-        topic = map_label_to_topic[example[1]]
+        map_label_to_letter = {0: "A", 1: "B", 2: "C"}
+        letter = map_label_to_letter[example[1]]
 
         instance = f"Input: {example[0]}\nAnswer:"
         datapoint = [{"role": "system", "content": f"{instruction}"},
                     {"role": "user", "content": instance},
-                    {"role": "assistant", "content": topic}]
+                    {"role": "assistant", "content": letter}]
         
         return datapoint
     
@@ -167,10 +173,10 @@ if __name__ == "__main__":
     args.add_argument("--fold", type=int, default=None)
     args.add_argument("--device", type=str, default="cuda")
     args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct")
-    args.add_argument("--input_path", type=str, default="/home/eilia/nlp1/part3/data/cross_validation_sets.pkl")
+    args.add_argument("--input_path", type=str, default=str(DATASET_PATH))
     args.add_argument("--use_bf16", action=argparse.BooleanOptionalAction, default=True)
-    args.add_argument("--output_dir", type=str, default="/home/eilia/nlp1/part3/lora-models")
-    args.add_argument("--seed", type=int, default=0)
+    args.add_argument("--output_dir", type=str, default=str(ROOT / "lora-models"))
+    args.add_argument("--seed", type=int, default=SEED)
     args.add_argument("--num_train_epochs", type=int, default=1)
     args.add_argument("--per_device_train_batch_size", type=int, default=64)
     args.add_argument("--per_device_eval_batch_size", type=int, default=64)
@@ -216,7 +222,7 @@ if __name__ == "__main__":
     if args.fold is not None:
         training_set_from_cross_validation_sets(folds=folds, fold=args.fold, output_dir=args.output_dir)
     else:
-        for fold in folds.keys():
+        for fold in folds:
             training_set_from_cross_validation_sets(folds=folds, fold=fold, output_dir=args.output_dir)
 
         

@@ -19,3 +19,5 @@ numpyro
 arviz
 textstat
 sacremoses
+peft
+trl
