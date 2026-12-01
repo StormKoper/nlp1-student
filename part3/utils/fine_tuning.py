@@ -10,7 +10,6 @@ from peft import LoraConfig, get_peft_model
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
-    DataCollatorForLanguageModeling,
 )
 from trl import SFTConfig, SFTTrainer
 
@@ -65,6 +64,8 @@ class FineTuning:
         per_device_train_batch_size=per_device_train_batch_size,
         per_device_eval_batch_size=per_device_eval_batch_size,
         learning_rate=learning_rate,
+        max_length=256,
+        completion_only_loss=True,
         eval_strategy=eval_strategy,
         eval_steps=eval_steps,
         save_strategy=save_strategy,
@@ -93,55 +94,23 @@ class FineTuning:
         letter = map_label_to_letter[example[1]]
 
         instance = f"Input: {example[0]}\nAnswer:"
-        datapoint = [{"role": "system", "content": f"{instruction}"},
-                    {"role": "user", "content": instance},
-                    {"role": "assistant", "content": letter}]
-        
-        return datapoint
-    
-    def _format_chat(self, example):
-        # Format the training and validation prompts
         return {
-            "text": self.tokenizer.apply_chat_template(
-                example["messages"],
-                tokenize=False,
-                add_generation_prompt=False,
-            )
+            "prompt": [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": instance},
+            ],
+            "completion": [{"role": "assistant", "content": letter}],
         }
-    
-    def _tokenize(self, example):
-        # Tokenize without padding; DataCollatorForLanguageModeling pads dynamically per batch
-        return self.tokenizer(example["text"], truncation=True, max_length=256, padding=False)
 
-    def train(self, training_set: list[dict], validation_set: list[dict], fold: int, output_dir: str):
+    def train(self, training_set: list, validation_set: list, fold: int, output_dir: str):
         self._prepare_peft_model()
-
-        # Create the training and validation prompts
-        training_set = [self._create_text_from_example(x) for x in training_set]
-        validation_set = [self._create_text_from_example(x) for x in validation_set]
-
-        training_set = {"messages": training_set}
-        validation_set = {"messages": validation_set}
-
-        training_dataset = Dataset.from_dict(training_set)
-        validation_dataset = Dataset.from_dict(validation_set)
-
-        training_dataset = training_dataset.map(self._format_chat)
-        validation_dataset = validation_dataset.map(self._format_chat)
-
-        tokenized_training_dataset = training_dataset.map(self._tokenize, batched=True, batch_size=16, remove_columns=training_dataset.column_names)
-        tokenized_validation_dataset = validation_dataset.map(self._tokenize, batched=True, batch_size=16, remove_columns=validation_dataset.column_names)
-
-        tokenized_training_dataset = tokenized_training_dataset.with_format("torch")
-        tokenized_validation_dataset = tokenized_validation_dataset.with_format("torch")
-
-        # Create the data collator
-        data_collator = DataCollatorForLanguageModeling(tokenizer=self.tokenizer, mlm=False)
-
-        # Train the LoRA adapter
-        trainer = SFTTrainer(model=self.model, args=self.training_args, train_dataset=tokenized_training_dataset, 
-                            eval_dataset=tokenized_validation_dataset, data_collator=data_collator, processing_class=self.tokenizer)
-
+        trainer = SFTTrainer(
+            model=self.model,
+            args=self.training_args,
+            train_dataset=Dataset.from_list([self._create_text_from_example(x) for x in training_set]),
+            eval_dataset=Dataset.from_list([self._create_text_from_example(x) for x in validation_set]),
+            processing_class=self.tokenizer,
+        )
         trainer.train()
 
         # Save train/eval losses logged during training
@@ -171,6 +140,7 @@ if __name__ == "__main__":
     # Parse arguments
     args = argparse.ArgumentParser()
     args.add_argument("--fold", type=int, default=None)
+    args.add_argument("--fold-size", type=int, help="Use up to N examples from each training and validation split.")
     args.add_argument("--device", type=str, default="cuda")
     args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct")
     args.add_argument("--input_path", type=str, default=str(DATASET_PATH))
@@ -194,6 +164,8 @@ if __name__ == "__main__":
     args.add_argument("--bias", type=str, default="none")
     args.add_argument("--task_type", type=str, default="CAUSAL_LM")
     args = args.parse_args()
+    if args.fold_size is not None and args.fold_size < 1:
+        raise ValueError("--fold-size must be positive")
 
     random.seed(args.seed)
 
@@ -216,6 +188,9 @@ if __name__ == "__main__":
     def training_set_from_cross_validation_sets(folds: dict, fold: int, output_dir: str):
         training_set = folds[fold]["training"]
         validation_set = folds[fold]["validation"]
+        if args.fold_size is not None:
+            training_set = training_set[:args.fold_size]
+            validation_set = validation_set[:args.fold_size]
 
         ft.train(training_set=training_set, validation_set=validation_set, fold=fold, output_dir=output_dir)
 
@@ -224,9 +199,3 @@ if __name__ == "__main__":
     else:
         for fold in folds:
             training_set_from_cross_validation_sets(folds=folds, fold=fold, output_dir=args.output_dir)
-
-        
-
-        
-        
-        
