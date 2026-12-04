@@ -29,7 +29,7 @@ class Generation:
     def _load_tokenizer_and_model(self, model_name: str, use_bf16: bool, adapter_path: str):
         kwargs = {}
         if use_bf16 and torch.cuda.is_available():
-            kwargs["torch_dtype"] = torch.bfloat16
+            kwargs["dtype"] = torch.bfloat16
         
         if model_name == "llama-3b-instruct":
             mid = "meta-llama/Llama-3.2-3B-Instruct"

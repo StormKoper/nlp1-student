@@ -4,3 +4,5 @@ data/
 figures/
 /part3/predictions/
 /part3/lora-models/
+
+slurm*

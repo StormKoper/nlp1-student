@@ -1,0 +1,29 @@
+[project]
+name = "nlp1"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = [
+    "arviz>=0.17.1",
+    "baycomp>=1.0.3",
+    "certifi>=2026.11.20",
+    "datasets>=4.5.0",
+    "ipywidgets>=8.1.9",
+    "jax>=0.4.30",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.9.4",
+    "nltk>=3.9.2",
+    "numpy>=1.26.4",
+    "numpyro>=0.19.0",
+    "pandas>=2.3.3",
+    "peft>=0.17.1",
+    "sacremoses>=0.2.0",
+    "scikit-learn>=1.6.1",
+    "scipy>=1.13.1",
+    "seaborn>=0.13.2",
+    "tabulate>=0.9.0",
+    "textstat>=0.7.13",
+    "tokenizers>=0.22.2",
+    "torch>=2.8.0",
+    "tqdm>=4.70.1",
+    "trl>=0.24.0",
+]
