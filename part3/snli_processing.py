@@ -10,6 +10,7 @@ from .snli_config import (
     DATA_PATH,
     DATASET_PATH,
     SEED,
+    SWAP_DATASET_PATH,
     K,
 )
 
@@ -94,10 +95,50 @@ def build_cross_validation_sets(snli, fold_ids):
     return [folds]
 
 
+def build_swap_dataset(cross_validation_sets):
+    # Stress test: swap premise and hypothesis. Entailment is directional, so a correct
+    # model should change its answer on entailment pairs (P -> H does not imply H -> P).
+    # Symmetry-mapped gold labels: entailment(0)->neutral(1), neutral(1)->neutral(1),
+    # contradiction(2)->contradiction(2). Original order is preserved within each fold so
+    # predictions can be aligned index-by-index with the non-swapped validation set.
+    folds = cross_validation_sets[0] if isinstance(cross_validation_sets, list) else cross_validation_sets
+    label_map = {0: 1, 1: 1, 2: 2}
+    prefix = "Premise: "
+    sep = "\nHypothesis: "
+
+    swap_folds = {}
+    for fold, data in folds.items():
+        swapped = []
+        for sentence, label in data["validation"]:
+            rest = sentence.removeprefix(prefix)
+            if sep in rest:
+                premise, hypothesis = rest.split(sep, 1)
+                swapped_sentence = f"{prefix}{hypothesis}{sep}{premise}"
+            else:
+                swapped_sentence = sentence
+            swapped.append((swapped_sentence, label_map.get(int(label), int(label))))
+        swap_folds[int(fold)] = {"training": [], "validation": swapped}
+
+    return [swap_folds]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output_path", type=Path, default=DATASET_PATH)
+    parser.add_argument("--swap", action="store_true", help="Build the premise/hypothesis swapped stress-test pickle.")
+    parser.add_argument("--swap_output_path", type=Path, default=SWAP_DATASET_PATH)
     args = parser.parse_args()
+
+    if args.swap:
+        with args.output_path.open("rb") as file:
+            cross_validation_sets = pickle.load(file)
+        swap_sets = build_swap_dataset(cross_validation_sets)
+
+        args.swap_output_path.parent.mkdir(parents=True, exist_ok=True)
+        with args.swap_output_path.open("wb") as file:
+            pickle.dump(swap_sets, file)
+        print(f"Saved SNLI swapped stress-test sets to {args.swap_output_path}")
+        return
 
     snli, fold_ids = get_snli_dataset()
     cross_validation_sets = build_cross_validation_sets(snli, fold_ids)

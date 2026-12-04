@@ -1,4 +1,6 @@
 # Import relevant packages
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -16,7 +18,7 @@ from ..snli_config import DATASET_PATH, ROOT, SEED
 
 class Generation:
     def __init__(self, model_name: str, device: str, 
-                max_new_tokens: int = 300, use_bf16: bool = True, adapter_path: str = None):
+                max_new_tokens: int = 300, use_bf16: bool = True, adapter_path: str|None = None):
         
         self.device = device
         self.max_new_tokens = max_new_tokens
@@ -195,6 +197,8 @@ if __name__ == "__main__":
     args.add_argument("--num_examples_per_class", type=int, default=1)
     args.add_argument("--batch_size", type=int, default=16)
     args.add_argument("--fold-size", type=int, help="Use the first N validation examples from each fold.")
+    args.add_argument("--input-format", type=str, default="cv", choices=["cv", "ood", "swap", "paraphrase"],
+                      help="cv: cross-validation folds (default). ood/swap: OOD/stress CV-layout folds with training=[]. paraphrase: flat list of (text, label) from paraphrase.py.")
     args = args.parse_args()
 
     random.seed(args.seed)
@@ -316,23 +320,23 @@ if __name__ == "__main__":
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    if "paraphrases" in args.input_path:
-        #For the purposes of the paraphrasing analysis experiment
-        fold = args.input_path.split("/")[-2]
-        
-        # Initialize generation (use fold from input path, same as predictions key)
+    if args.input_format == "paraphrase":
+        # Paraphrase analysis experiment: flat list of (paraphrased_text, label).
+        fold = args.fold if args.fold is not None else 0
+
+        # Initialize generation (use fold for predictions key / adapter selection).
         gen = Generation(
             args.model_name, device=args.device, adapter_path=resolve_adapter_path(fold)
         )
 
         if use_demonstrations:
-            instruction = examples_folds[fold]
-        else:
-            instruction = instruction
+            instruction = examples_folds.get(fold, instruction)
         generate_predictions(gen, sets, predictions, fold, instruction, seed=args.seed, batch_size=args.batch_size)
     else:
+        # cv / ood / swap: pickle is CV-layout [ {fold: {"training": ..., "validation": ...}} ].
+        # For ood/swap, training=[] and each fold's validation is a disjoint OOD/stress subset,
+        # so iterating all folds yields mean +/- std across folds (experimental uncertainty).
         if args.fold is None:
-            # pickle layout: [ {fold: {"training": ..., "validation": ...}, ...} ]
             gen = None
             for fold, data in tqdm(sets[0].items()):
                 # FT LoRA: one adapter per fold. Base model: load once and reuse.
@@ -356,8 +360,6 @@ if __name__ == "__main__":
         else:
             if use_demonstrations:
                 instruction = examples_folds[args.fold]
-            else:
-                instruction = instruction
             
             # Initialize generation
             gen = Generation(
