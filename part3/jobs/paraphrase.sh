@@ -1,0 +1,18 @@
+#!/bin/bash
+#SBATCH --time=01:30:00
+#SBATCH --partition=gpu_a100
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --gpus=1
+
+date '+[%H:%M:%S-%d/%m/%y]'
+
+uv run python -m part3.utils.paraphrase \
+  --paraphrase_model "DipperParaphraser" \
+  --fold 0 \
+  --input_path "part3/data/cross_validation_sets.pkl" \
+  --output_path "part3/data/paraphrases" \
+  --num_samples_per_class 100
+
+date '+[%H:%M:%S-%d/%m/%y]'
