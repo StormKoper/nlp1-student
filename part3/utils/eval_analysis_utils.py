@@ -56,3 +56,55 @@ def evaluate_predictions(output_path, model_name, instruction_type, print_result
         
     return dict_performance
 
+
+def compute_pooled(predictions_list):
+    """Compute pooled accuracy / macro-F1 across all folds (concat preds/gold, not average of fold metrics)."""
+    all_preds = []
+    all_gold = []
+    for _, predictions in predictions_list:
+        for v in predictions.values():
+            all_preds.append(v["predicted_label"])
+            all_gold.append(v["label"])
+
+    return {
+        "accuracy": accuracy_score(all_gold, all_preds),
+        "precision": precision_score(all_gold, all_preds, average="macro", zero_division=0),
+        "recall": recall_score(all_gold, all_preds, average="macro", zero_division=0),
+        "f1": f1_score(all_gold, all_preds, average="macro", zero_division=0),
+    }
+
+
+def compare_splits(metrics_a, metrics_b):
+    """Compare two fold->metrics dicts. Returns per-fold deltas and mean delta for accuracy / f1."""
+    folds = sorted(set(metrics_a) & set(metrics_b))
+    deltas = {}
+    for metric in ("accuracy", "f1"):
+        deltas[metric] = {
+            fold: metrics_b[fold][metric] - metrics_a[fold][metric]
+            for fold in folds
+        }
+        deltas[metric]["mean"] = sum(deltas[metric][fold] for fold in folds) / len(folds)
+    return deltas
+
+
+def prediction_agreement(id_predictions, transformed_predictions):
+    """Compare predictions keyed by index. Returns flip rate and a label-change confusion matrix."""
+    common = sorted(set(id_predictions) & set(transformed_predictions))
+    if not common:
+        return {"flip_rate": float("nan"), "n_common": 0, "confusion": {}}
+
+    flips = 0
+    confusion = {}
+    for idx in common:
+        a = id_predictions[idx]["predicted_label"]
+        b = transformed_predictions[idx]["predicted_label"]
+        if a != b:
+            flips += 1
+        confusion[(a, b)] = confusion.get((a, b), 0) + 1
+
+    return {
+        "flip_rate": flips / len(common),
+        "n_common": len(common),
+        "confusion": {f"{a}->{b}": count for (a, b), count in confusion.items()},
+    }
+
