@@ -21,3 +21,4 @@ textstat
 sacremoses
 peft
 trl
+sentencepiece
