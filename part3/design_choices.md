@@ -81,3 +81,17 @@ We evaluated each adapter on the first 1,000 validation examples from its matchi
 | Contradiction | 1,668 | 94.4% | 85.4% | 88.2% |
 
 The largest change was on neutral examples. The base model missed all 1,658. The fine-tuned adapters correctly identified 79.1% of them. Recall fell for entailment and contradiction, but the adapters performed more evenly across the three classes. Across the same 5,000 questions, fine-tuning corrected 1,379 baseline errors and introduced 305 new ones.
+
+
+## Robustness Evaluation
+We compare the accuracy and F1 score of the in-distribution (ID) setting with the following other conditions:
+* out-of-distribution (OOD): examples from the MultiNLI dataset, specifically the mismatched validation split.
+* premise-hypothesis swap (SWAP): examples where the premise and hypothesis have swapped places.
+* paraphrased (PARA): examples where the premise and hypothesis are paraphrased.
+
+| Condition | Accuracy | F1 | ΔAcc vs ID | ΔF1 vs ID | Flip rate vs ID |
+|---|---|---|---|---|---|
+| ID         | 0.620 ± 0.008   | 0.501 ± 0.004   | n/a        | n/a        | n/a             |
+| OOD        | 0.554 ± 0.014   | 0.435 ± 0.010   | -0.066     | -0.066     | n/a             |
+| SWAP       | 0.328 ± 0.009   | 0.175 ± 0.004   | -0.292     | -0.326     | 0.400           |
+| PARA       | 0.560 ± 0.000   | 0.452 ± 0.000   | -0.066     | -0.054     | 0.503           |

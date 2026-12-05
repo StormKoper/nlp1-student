@@ -183,8 +183,8 @@ def main():
 
     # Print Markdown summary table.
     print("\n# Robustness summary\n")
-    print("| Condition | Accuracy | F1 | ΔAcc vs ID | ΔF1 vs ID | Flip rate vs ID |")
-    print("|-----------|----------|----|------------|-----------|-----------------|")
+    print("| Condition  | Accuracy        | F1              | ΔAcc vs ID | ΔF1 vs ID  | Flip rate vs ID |")
+    print("|------------|-----------------|-----------------|------------|------------|-----------------|")
 
     def fmt(cond):
         c = conditions[cond]
@@ -199,7 +199,7 @@ def main():
         agr = agreement.get(cond, {})
         flip = agr.get("flip_rate_mean", float("nan"))
         flip_s = f"{flip:.3f}" if not math.isnan(flip) else "n/a"
-        return f"| {cond.upper()} | {acc} | {f1} | {dacc_s} | {df1_s} | {flip_s} |"
+        return f"| {cond.upper():<10} | {acc:<15} | {f1:<15} | {dacc_s:<10} | {df1_s:<10} | {flip_s:<15} |"
 
     print(fmt("id"))
     for cond in ("ood", "swap", "para"):
