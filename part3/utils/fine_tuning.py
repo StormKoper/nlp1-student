@@ -28,7 +28,7 @@ class FineTuning:
         # Load the tokenizer and model
         kwargs = {}
         if self.use_bf16 and torch.cuda.is_available():
-            kwargs["torch_dtype"] = torch.bfloat16
+            kwargs["dtype"] = torch.bfloat16
         
         if self.model_name == "llama-3b-instruct":
             mid = "meta-llama/Llama-3.2-3B-Instruct"

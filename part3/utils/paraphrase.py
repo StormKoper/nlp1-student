@@ -18,7 +18,7 @@ class DipperParaphraser:
     def __init__(self, model="kalpeshk2011/dipper-paraphraser-xxl", verbose=True):
         time1 = time.time()
         self.tokenizer = T5Tokenizer.from_pretrained('google/t5-v1_1-xxl')
-        self.model = T5ForConditionalGeneration.from_pretrained(model, device_map="auto", torch_dtype=torch.float16)
+        self.model = T5ForConditionalGeneration.from_pretrained(model, device_map="auto", dtype=torch.float16)
         if verbose:
             print(f"{model} model loaded in {time.time() - time1}")
         self.model.cuda()
