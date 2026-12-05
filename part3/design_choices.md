@@ -2,19 +2,55 @@
 ## Questions and answers
 1. Framing the task as a 0-shot and few-shot prompting:
     * What LLM are you using and why?
+
+    *Qwen2.5-0.5B-Instruct, because we didn't have access to Snellius until late in the week and had to run things locally. Also, using an insturction-tuned model is better for our task. This helps explain why parsing the result did not fail.*
+
     * How do you frame classification as prompting? Do you prompt the model to generate the label or did you formulate classification as multiple-choice question, or else?
+
+    *We framed it as a multiple-choice question with letter labels, answered by the model's generated text. A regex takes the first A B or C and inteprets it as correpsonding to entailment, neutral, or contradiction classification.*
+
     * Does the instruction affect classification performance? 
+
+    *We did not direclty test different instruction formats and took the course's instruction template as inspiration.*
+
     * Do the number, order or particular choice of the examples/demonstrations affect classification performance?
+
+    *Yes, in fact it turned out that our results gave the opposite of what we expected. 3-shot and 6-shot prompting performed considerably worse than 0-shot prompting, even when taking into account experimental variance. However, this test was done only on small subsets of the validation sets of each fold for computational reasons. Interestingly, neutral recall effectively never happened except for in the 6-shot case, but overall accuracy and F1 was still dominated by 0-shot within a full SD margin.*
+
     * Do sampling parameters used in generation affect classification performance?
+
+    *We did not directly test this. We used greedy decoding and did not experiment direclty with temperature for computational reasons. However, we expect that sampling at a higher temperature would not have improved our results unless we combined it with majority vote or some other decision method.*
+
     * These are some hyperparameters that need to be considered when employing an LLM for the task. You could even consider to extend your experiments to a different family of LLMs, and see whether they perform better (however, be considerate of the resources available to you; stick to a model of a similar size in terms of model parameters). 
+
+    *Is this a question?*
+    
 2. Fine tuning:
     * What approach did you use and why? Can you sketch, briefly and intuitively, how this technique makes the fine tuning problem more computationally approachable with the resources you have access to?
+
+    *We used LoRA becuase it is a reliable standard and it makes the problem computationally tractable. Since LoRA learns a low-rank update as a product of two rectangular matricies. With the parameters we used, $r = 8$ and $\alpha = 16$, we only needed to train the equivalent of about 0.2% of the model's parameter count.*
+
     * What hyperparameters did you investigate and why? What impacts did you observe in resource consumption? What were the effects in classification performance? What tradeoffs did you settle for and why?
+
+    *We did not directly test hyperparameters due to computational constraints. We used the default LoRA settings from the course material.*
+
 3. Comparisons:
     * How do the different LLM-based approaches compare? How are you keeping an eye on experimental uncertainty? 
+
+    *Our LoRA fine-tuning is clearly the best LLM approach. It reached 83.5% accuracy against 62.0% for zero-shot, a gain of 21.5 points. Few-shot prompting is worse than zero-shot and much less stable, because results swing by about 4.5 points depending on which demonstrations are drawn, so we did not attempt to finetune few-shot prompting due to computational constraints. We tracked uncertainty with the same five stratified folds for every method (mean ± SD and paired differences), but we used only one seed and one draw of demonstrations per fold. Each fold is also scored on only 1,000 examples, which gives a standard error of about 1.2 points per fold.*
+
     * How about comparisons to the techniques from Projects 1 and 2?
+
+    *Zero-shot accuracy roughly matched logistic regression, but its macro-F1 is much lower because it never predicted neutral. The LoRA model beats our best earlier model, the GRU at 72.4%, by about 11 points while training on only 1,000 examples per fold instead of roughly 440,000. That data efficiency, not the raw accuracy, is the main argument for the LLM. It is highly likely that finetuning over the full data set would massively outperform our earlier models.*
+
     * You now have a lot of results to consider, think of appropriate ways to display them and support meaningful discussions.
+
+    *We provided the tables in the sections below.*
+
     * Any serious discussion should also take into account the resource perspective (tradeoffs between improved classification and increased demand for resources).
+
+    *The project 1 and 2 models are far cheaper per forward pass than the LLMs. If high accuracy with limited data is the goal, we prefer the tuned LLM, as we have seen that even with few examples finetuning is effective. Generally, we expect that zero-shot forward passes with our finetuned LLM are not meaningfully more expensive than our earlier smaller models when their boost in accuracy is considered. At very large deployment scales, it is likely that some form of finetuning combined with certain distilation approaches could be the opimal strategy.*
+
 4. In most instances, LLM-based approaches should be motivated by much more than some improved accuracy or F1. To even begin to make a case for the costs and broader impact of LLMs, we need to at a minimum be able to show that these LLM-based approaches achieve something that earlier approaches were not likely to achieve. What could that be?
     * In the tutorial we investigate domain shift. You should investigate that too. How did you obtain out-of-domain data (if you cannot find relevant OOD data, feel free to construct some, even a small sample, but give it some thought, motivate your choices and be critical about the quality of your data)? What did you observe in terms of classification performance?
     * We also investigated the case of robustness to pharaphrastic variation. You should investigate that too. What paraphrasing approach did you use for your task? Does it seem to work well / did you attempt to evaluate it? What was the impact of paraphrastic variation in your classifiers?
