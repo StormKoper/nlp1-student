@@ -57,6 +57,13 @@
     * Is there another way in which you could stress test your models further? Motivate another form of 'stress/robustness test' (another form of domain shift, or some other form of unexpected variation, or even an 'adversarial attack') and see how/if your approach holds up. Why did you choose this specific test? How did you operationalise it? And what did you observe?
 5. What are some ideas (other than collecting training data for the specific 'attack') to improve performance, or at least avoid leading users to errors, in (4)? For one of these ideas, can you articulate a brief, but convincing, rationale for its feasibility and for why one should expect it to be effective?
 
+    There are a few ideas that can be used tp imporve performence. below are a few examples.
+    1. Hyperparameter tuning (didn't perform it because of computational constraints).
+    2. Changing the training procedure, for example the number of epochs, batch size and/or the learning rate.
+    3. Temperature scaling.
+    3. Confidence thresholds.
+To expand on the thresholds, it could be argued that a threshold could help a model abstain from misleading preictions. This approach has been investigated before by Geifman and El-Yaniv (201for Deep neural networks. This approach is known as Selective classification, which enables a model to have a reject option when a prediction falls below a certain probibilalistic threshold.
+
 ## Shot Sweep Results (Local Because No Snellius)
 
 We evaluated Qwen2.5-0.5B-Instruct on the same 5,000 SNLI examples at each shot count, using the first 1,000 validation examples from each of five folds. Zero-shot had the highest accuracy in every fold (not just best fold).
@@ -131,3 +138,7 @@ We compare the accuracy and F1 score of the in-distribution (ID) setting with th
 | OOD        | 0.554 ± 0.014   | 0.435 ± 0.010   | -0.066     | -0.066     | n/a             |
 | SWAP       | 0.328 ± 0.009   | 0.175 ± 0.004   | -0.292     | -0.326     | 0.400           |
 | PARA       | 0.560 ± 0.000   | 0.452 ± 0.000   | -0.066     | -0.054     | 0.503           |
+
+
+## References
+Geifman, Y., & El-Yaniv, R. (2017). Selective Classification for Deep Neural Networks. In neural information processing systems (Vol. 30, pp. 4878–4887). https://doi.org/10.48550/arxiv.1705.08500
