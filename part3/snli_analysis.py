@@ -18,6 +18,18 @@ from .utils.eval_analysis_utils import (
 LABEL_NAMES = {0: "entailment", 1: "neutral", 2: "contradiction"}
 
 
+def bidirectional_flip_rates(confusion):
+    """Entailment<->contradiction flip rates, conditioned on the ID-side label."""
+    ent_total = sum(v for k, v in confusion.items() if k.startswith("0->"))
+    con_total = sum(v for k, v in confusion.items() if k.startswith("2->"))
+    return {
+        "entailment_to_contradiction": confusion.get("0->2", 0) / ent_total if ent_total else float("nan"),
+        "contradiction_to_entailment": confusion.get("2->0", 0) / con_total if con_total else float("nan"),
+        "entailment_n": ent_total,
+        "contradiction_n": con_total,
+    }
+
+
 def fold_stats(metrics):
     """Mean +/- std across folds for accuracy and f1."""
     folds = [f for f in metrics if f != "mean"]
@@ -137,6 +149,7 @@ def main():
             "flip_rate_mean": sum(flip_rates) / len(flip_rates) if flip_rates else float("nan"),
             "flip_rates_per_fold": {f: r for f, r in zip(swap_folds, flip_rates)},
             "confusion": confusion_total,
+            "entailment_contradiction_flips": bidirectional_flip_rates(confusion_total),
         }
 
     if "para" in raw_by_condition:
@@ -165,6 +178,7 @@ def main():
             "flip_rates_per_fold": dict(zip(sorted(raw_by_condition["para"]), flip_rates)),
             "confusion": confusion_total,
             "aligned_via_original_order_idx": para_map is not None,
+            "entailment_contradiction_flips": bidirectional_flip_rates(confusion_total),
         }
 
     report = {
@@ -183,8 +197,8 @@ def main():
 
     # Print Markdown summary table.
     print("\n# Robustness summary\n")
-    print("| Condition  | Accuracy        | F1              | ΔAcc vs ID | ΔF1 vs ID  | Flip rate vs ID |")
-    print("|------------|-----------------|-----------------|------------|------------|-----------------|")
+    print("| Condition  | Accuracy        | F1              | ΔAcc vs ID | ΔF1 vs ID  | Flip rate vs ID | Ent->Con | Con->Ent |")
+    print("|------------|-----------------|-----------------|------------|------------|-----------------|----------|----------|")
 
     def fmt(cond):
         c = conditions[cond]
@@ -199,7 +213,10 @@ def main():
         agr = agreement.get(cond, {})
         flip = agr.get("flip_rate_mean", float("nan"))
         flip_s = f"{flip:.3f}" if not math.isnan(flip) else "n/a"
-        return f"| {cond.upper():<10} | {acc:<15} | {f1:<15} | {dacc_s:<10} | {df1_s:<10} | {flip_s:<15} |"
+        ec = agr.get("entailment_contradiction_flips", {})
+        ec_s = f"{ec.get('entailment_to_contradiction', float('nan')):.3f}" if not math.isnan(ec.get("entailment_to_contradiction", float("nan"))) else "n/a"
+        ce_s = f"{ec.get('contradiction_to_entailment', float('nan')):.3f}" if not math.isnan(ec.get("contradiction_to_entailment", float("nan"))) else "n/a"
+        return f"| {cond.upper():<10} | {acc:<15} | {f1:<15} | {dacc_s:<10} | {df1_s:<10} | {flip_s:<15} | {ec_s:<8} | {ce_s:<8} |"
 
     print(fmt("id"))
     for cond in ("ood", "swap", "para"):
